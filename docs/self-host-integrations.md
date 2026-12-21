@@ -75,6 +75,10 @@ owner can attach one on localhost, the same LAN, or a Docker network. Set
 lets bots send [saved credentials](./bot-secrets.md) to HTTPS origins on private addresses. Cloud
 metadata addresses stay blocked. Leave the flag unset on public installs.
 
+To allow only specific remote MCP servers, list their hostnames in `MCP_PRIVATE_ENDPOINT_HOSTS`
+(comma-separated, exact names) on the API and worker instead. A listed host may resolve to a
+private address over HTTPS only; plain HTTP, other hosts and cloud metadata addresses stay blocked.
+
 Remote MCP servers that use OAuth normally register Rakazo with their provider on the first
 **Connect OAuth**. Some providers only accept a client you create in their console. When no
 deployment default client covers the server, plugin and MCP server setup surfaces prompt for the
@@ -495,7 +499,7 @@ With **Read only**, the server is not used for new agents. With **Supervised**, 
 
 T3 Code's approval lasts 30 days and cannot be renewed. Once it lapses or is revoked, new agents stop using the server, the cards of its running agents end as expired, and the server shows **Reconnect OAuth**. Removing, disabling or disconnecting the server, or making it unavailable in the Space, ends its agents the same way. Meanwhile new cloud agents run on the deployment's provider, if there is one.
 
-The address from step 1 goes through T3 Connect and is public HTTPS. A direct private address, such as a Tailscale one, needs `MCP_ALLOW_PRIVATE_ENDPOINT=true` on the API and worker. That setting is deployment-wide: it lets every user's MCP servers reach private addresses.
+The address from step 1 goes through T3 Connect and is public HTTPS. A direct private address, such as a Tailscale one, needs `MCP_ALLOW_PRIVATE_ENDPOINT=true` on the API and worker. That setting is deployment-wide: it lets every user's MCP servers reach private addresses. To allow only the T3 Code server, set `MCP_PRIVATE_ENDPOINT_HOSTS` to its hostname instead.
 
 A launch with a repository runs in a new worktree of the unarchived T3 Code project whose Git remote matches it, branched from that project's current checkout; a repository with no matching project is rejected. A launch without one uses a scratch folder. Agents use T3 Code's default model or, with none set, the first model of a provider that can run. Images are not supported. Rakazo sends a follow-up only after the agent's run ends; it waits behind a turn started in T3 Code itself. Cancel stops only the agent's current run, or removes a follow-up that has not started. When another run starts on the thread right after the agent's run finishes, as when T3 Code continues on its own, the card follows that run. A follow-up T3 Code holds instead of starting, as after a stopped or failed worktree setup, a provider failure or **Stop** in T3 Code, ends the card as failed after about a minute and is removed from T3 Code's queue where the connection's access allows it. A T3 Code version without the tools Rakazo uses fails the card.
 

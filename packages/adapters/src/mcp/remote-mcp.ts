@@ -43,6 +43,8 @@ import {
   mcpClientCapabilities,
 } from "./mcp-elicitation.js";
 import { createMcpClient, withMcpOutputSchemas } from "./mcp-output-schema.js";
+import type { RemoteUrlPolicy } from "./mcp-private-endpoint-hosts.js";
+import { withListedPrivateHost } from "./mcp-private-endpoint-hosts.js";
 import type { SafeRedirectOptions } from "./mcp-redirects.js";
 import { ConnectorRedirectError, sendWithSafeRedirects } from "./mcp-redirects.js";
 import { createMcpHttpConnection, DEFAULT_MCP_CLIENT_INFO } from "./mcp-request-mode.js";
@@ -72,12 +74,8 @@ export const MCP_HTTP_TIMEOUTS = {
 } as const;
 
 export type { ResolveHostname } from "../network/network-address.js";
+export type { RemoteUrlPolicy };
 export { ConnectorRedirectError, limitRemoteMcpPayload };
-
-export interface RemoteUrlPolicy {
-  /** Deployment-owner escape for loopback / LAN / Docker-network endpoints. Default off. */
-  allowPrivateEndpoint?: boolean;
-}
 
 interface SafeRemoteFetchPolicy extends RemoteUrlPolicy {
   /** Follow safe redirects (same-origin and HTTPS apex <-> www). Default off. */
@@ -619,7 +617,7 @@ export async function assertSafeRemoteUrl(
 async function inspectSafeRemoteUrl(
   value: string,
   resolve: ResolveHostname,
-  policy: RemoteUrlPolicy = {},
+  requested: RemoteUrlPolicy = {},
 ): Promise<{ url: URL; addresses: ResolvedAddress[] }> {
   let url: URL;
   try {
@@ -636,6 +634,8 @@ async function inspectSafeRemoteUrl(
   const hostname = url.hostname.replace(/^\[|\]$/g, "");
   if (isCloudMetadataHost(hostname))
     throw egressRefused(hostname, new ConnectionSetupError("Connector URL targets a private host"));
+  // Listing a host never lets plain HTTP through: that still needs the setting itself.
+  const policy = url.protocol === "https:" ? withListedPrivateHost(hostname, requested) : requested;
   // Loopback is a private endpoint too: only the private-endpoint escape reaches it.
   const allowPrivate = policy.allowPrivateEndpoint === true;
   const privateHost = isPrivateRemoteMcpHostname(hostname);
@@ -905,7 +905,7 @@ function assertSafeRemoteAddresses(
     assertLoopbackAddresses(addresses);
     return;
   }
-  assertAllowedAddresses(addresses, policy);
+  assertAllowedAddresses(addresses, withListedPrivateHost(hostname, policy));
 }
 
 /** Reserved local names (localhost, .local, .internal, Docker Desktop) and non-public literals. */

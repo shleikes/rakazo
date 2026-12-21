@@ -57,6 +57,59 @@ describe("remote MCP URL policy", () => {
     );
   });
 
+  it("lets only listed HTTPS hosts resolve to private addresses", async () => {
+    const privateResolver = async () => [{ address: "172.18.0.9", family: 4 as const }];
+    const linkLocalResolver = async () => [{ address: "169.254.169.254", family: 4 as const }];
+    const policy = { privateEndpointHosts: ["agents.tailnet.example", "tools.internal"] };
+    await expect(
+      assertSafeRemoteUrl("https://Agents.Tailnet.Example./mcp", privateResolver, policy),
+    ).resolves.toBeInstanceOf(URL);
+    await expect(
+      assertSafeRemoteUrl("https://tools.internal/mcp", privateResolver, policy),
+    ).resolves.toBeInstanceOf(URL);
+    for (const raw of [
+      "https://other.tailnet.example/mcp",
+      "https://x.agents.tailnet.example/mcp",
+      "https://agents.tailnet.example.evil.test/mcp",
+    ]) {
+      await expect(assertSafeRemoteUrl(raw, privateResolver, policy)).rejects.toThrow(/private/);
+    }
+    await expect(
+      assertSafeRemoteUrl("http://agents.tailnet.example/mcp", privateResolver, policy),
+    ).rejects.toThrow(/must use HTTPS/);
+    await expect(
+      assertSafeRemoteUrl("https://agents.tailnet.example/mcp", linkLocalResolver, policy),
+    ).rejects.toThrow(/private/);
+
+    const lookup = createSafeLookup(privateResolver, policy);
+    const lookUp = (hostname: string) =>
+      new Promise<unknown>((resolve, reject) => {
+        lookup(hostname, { family: 0, all: true }, (error, entries) => {
+          if (error) reject(error);
+          else resolve(entries);
+        });
+      });
+    await expect(lookUp("agents.tailnet.example")).resolves.toEqual([
+      { address: "172.18.0.9", family: 4 },
+    ]);
+    await expect(lookUp("other.tailnet.example")).rejects.toThrow(/private/);
+  });
+
+  it("reads the listed hosts from MCP_PRIVATE_ENDPOINT_HOSTS", async () => {
+    const privateResolver = async () => [{ address: "172.18.0.9", family: 4 as const }];
+    vi.stubEnv("MCP_PRIVATE_ENDPOINT_HOSTS", " other.example , agents.tailnet.example ");
+    try {
+      await expect(
+        assertSafeRemoteUrl("https://agents.tailnet.example/mcp", privateResolver),
+      ).resolves.toBeInstanceOf(URL);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    await expect(
+      assertSafeRemoteUrl("https://agents.tailnet.example/mcp", privateResolver),
+    ).rejects.toThrow(/private/);
+  });
+
   it("offers the private-endpoint setting only where it decides the outcome before DNS", async () => {
     const hint = "Set MCP_ALLOW_PRIVATE_ENDPOINT=true on the API and worker to allow it.";
     for (const raw of ["http://localhost:3927/mcp", "http://127.0.0.1:3927/mcp"]) {
